@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Tone Monitor</title>
+    <meta name="description" content="음성 어조 변화를 감지하는 IoT 프로토타입 테스트 도구">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- ─── 헤더 ───────────────────────────────── -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <span class="logo-icon">🎙️</span>
+                    <div>
+                        <h1>Voice Tone Monitor</h1>
+                        <p class="subtitle">내 어조 변화를 감지하는 AI 분석기</p>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ─── 업로드 섹션 ────────────────────────── -->
+        <section id="upload-section" class="section upload-section">
+            <div class="upload-card">
+                <div class="upload-area" id="drop-zone">
+                    <div class="upload-icon">📁</div>
+                    <h2>동영상 또는 오디오 파일 업로드</h2>
+                    <p>파일을 드래그하거나 클릭해서 선택하세요</p>
+                    <p class="file-types">MP4, AVI, MOV, MKV, WebM, MP3, WAV, OGG, FLAC, M4A</p>
+                    <input type="file" id="file-input" accept="video/*,audio/*" hidden>
+                </div>
+
+                <div class="settings-row">
+                    <div class="setting-item">
+                        <label for="calibration-time">캘리브레이션 구간 (초)</label>
+                        <div class="setting-control">
+                            <input type="range" id="calibration-time" min="5" max="60" value="15" step="1">
+                            <span id="calibration-value" class="setting-value">15초</span>
+                        </div>
+                        <p class="setting-desc">영상 시작부터 이 시간 동안을 "평소 톤"으로 간주합니다</p>
+                    </div>
+                </div>
+
+                <div id="file-info" class="file-info hidden">
+                    <div class="file-icon">🎬</div>
+                    <div class="file-details">
+                        <span id="file-name" class="file-name"></span>
+                        <span id="file-size" class="file-size"></span>
+                    </div>
+                    <button id="remove-file" class="btn-icon" title="파일 제거">✕</button>
+                </div>
+
+                <button id="analyze-btn" class="btn-primary hidden" disabled>
+                    <span class="btn-text">분석 시작</span>
+                    <span class="btn-loading hidden">
+                        <span class="spinner"></span>
+                        분석 중...
+                    </span>
+                </button>
+            </div>
+        </section>
+
+        <!-- ─── 로딩 ──────────────────────────────── -->
+        <section id="loading-section" class="section hidden">
+            <div class="loading-card">
+                <div class="loading-animation">
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                </div>
+                <h2>음성을 분석하고 있습니다...</h2>
+                <p>오디오를 추출하고 어조 변화를 감지하는 중입니다</p>
+            </div>
+        </section>
+
+        <!-- ─── 결과 섹션 ──────────────────────────── -->
+        <section id="result-section" class="section hidden">
+            <!-- 요약 카드 -->
+            <div class="summary-grid">
+                <div class="summary-card" id="card-score">
+                    <div class="card-label">평균 격앙 점수</div>
+                    <div class="card-value" id="avg-score">-</div>
+                    <div class="card-sub" id="avg-score-desc">-</div>
+                </div>
+                <div class="summary-card" id="card-max">
+                    <div class="card-label">최고 격앙 점수</div>
+                    <div class="card-value" id="max-score">-</div>
+                    <div class="card-sub" id="max-score-time">-</div>
+                </div>
+                <div class="summary-card" id="card-alerts">
+                    <div class="card-label">알림 발생</div>
+                    <div class="card-value" id="alert-count">-</div>
+                    <div class="card-sub" id="alert-pct">-</div>
+                </div>
+                <div class="summary-card" id="card-duration">
+                    <div class="card-label">분석 시간</div>
+                    <div class="card-value" id="total-duration">-</div>
+                    <div class="card-sub" id="speech-frames">-</div>
+                </div>
+            </div>
+
+            <!-- 기준선 정보 -->
+            <div class="baseline-card">
+                <h3>📏 나의 기준선 (Baseline)</h3>
+                <div class="baseline-grid">
+                    <div class="baseline-item">
+                        <span class="baseline-icon">🎵</span>
+                        <span class="baseline-label">평균 피치</span>
+                        <span class="baseline-value" id="bl-pitch">-</span>
+                    </div>
+                    <div class="baseline-item">
+                        <span class="baseline-icon">🔊</span>
+                        <span class="baseline-label">평균 음량</span>
+                        <span class="baseline-value" id="bl-volume">-</span>
+                    </div>
+                    <div class="baseline-item">
+                        <span class="baseline-icon">🏃</span>
+                        <span class="baseline-label">말하기 속도</span>
+                        <span class="baseline-value" id="bl-speed">-</span>
+                    </div>
+                    <div class="baseline-item">
+                        <span class="baseline-icon">📐</span>
+                        <span class="baseline-label">스펙트럴</span>
+                        <span class="baseline-value" id="bl-spectral">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 레벨 분포 -->
+            <div class="distribution-card">
+                <h3>📊 어조 분포</h3>
+                <div class="dist-bars" id="dist-bars"></div>
+            </div>
+
+            <!-- 메인 타임라인 차트 -->
+            <div class="chart-card">
+                <h3>📈 격앙 점수 타임라인</h3>
+                <div class="chart-container">
+                    <canvas id="score-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- 개별 지표 차트 -->
+            <div class="charts-grid">
+                <div class="chart-card small">
+                    <h3>🎵 피치 변화율</h3>
+                    <div class="chart-container small">
+                        <canvas id="pitch-chart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card small">
+                    <h3>🔊 음량 변화율</h3>
+                    <div class="chart-container small">
+                        <canvas id="volume-chart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card small">
+                    <h3>🏃 말속도 변화율</h3>
+                    <div class="chart-container small">
+                        <canvas id="speed-chart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card small">
+                    <h3>📐 날카로움 변화율</h3>
+                    <div class="chart-container small">
+                        <canvas id="spectral-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 다시 분석 -->
+            <div class="retry-area">
+                <button id="retry-btn" class="btn-secondary">🔄 다른 파일 분석하기</button>
+            </div>
+        </section>
+
+        <!-- ─── 에러 ──────────────────────────────── -->
+        <section id="error-section" class="section hidden">
+            <div class="error-card">
+                <div class="error-icon">⚠️</div>
+                <h2>분석 실패</h2>
+                <p id="error-message"></p>
+                <button id="error-retry-btn" class="btn-secondary">다시 시도</button>
+            </div>
+        </section>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
